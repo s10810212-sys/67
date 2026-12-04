@@ -1,0 +1,96 @@
+<script src="/socket.io/socket.io.js"></script>
+
+<!-- 1. 一進去顯示的帳號登入/註冊遮罩 -->
+<div id="auth-screen" style="position:fixed;inset:0;background:#0f172a;z-index:999;display:flex;align-items:center;justify-content:center;color:#fff;font-family:sans-serif;">
+  <div style="background:#1e293b;padding:28px;border-radius:10px;border:1px solid #475569;width:320px;text-align:center;">
+    <h2 style="color:#ffbe0b;margin-bottom:16px;">玩家通行證驗證</h2>
+    <input id="login-id" placeholder="輸入編號 (如 A01)" style="width:100%;padding:10px;margin-bottom:10px;border-radius:6px;border:none;text-transform:uppercase;">
+    <input id="login-pass" type="password" placeholder="輸入密碼 (4位數 / 作者5位數)" style="width:100%;padding:10px;margin-bottom:14px;border-radius:6px;border:none;">
+    <button onclick="doLogin()" style="width:100%;padding:10px;background:#ef233c;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;margin-bottom:8px;">登入遊戲</button>
+    <button onclick="doRegister()" style="width:100%;padding:10px;background:#0284c7;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">註冊新帳號 (系統發放編號與密碼)</button>
+    <div id="auth-msg" style="margin-top:12px;font-size:13px;color:#38bdf8;line-height:1.5;"></div>
+  </div>
+</div>
+
+<!-- 2. 作者 / 管理員懸浮按鈕與面板 -->
+<button id="admin-toggle" onclick="toggleAdminPanel()" style="display:none;position:fixed;bottom:16px;right:16px;z-index:500;background:#d97706;color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:bold;cursor:pointer;">🛡️ 管理面板</button>
+
+<div id="admin-panel" style="display:none;position:fixed;bottom:64px;right:16px;z-index:500;background:#1e293b;border:2px solid #ffbe0b;padding:18px;border-radius:10px;width:300px;color:#fff;font-family:sans-serif;">
+  <h3 id="panel-title" style="color:#ffbe0b;margin-bottom:10px;">管理控制台</h3>
+  
+  <!-- BAN 人區塊 (作者與管理員皆可用) -->
+  <div style="margin-bottom:12px;">
+    <div style="font-size:13px;margin-bottom:4px;">封鎖玩家編號 (禁止該號碼再次登入)：</div>
+    <div style="display:flex;gap:6px;">
+      <input id="ban-input" placeholder="如 B12" style="flex:1;padding:6px;border-radius:4px;border:none;text-transform:uppercase;">
+      <button onclick="sendBan()" style="background:#ef233c;color:#fff;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;">BAN</button>
+    </div>
+    <div id="banned-list" style="font-size:12px;color:#fca5a5;margin-top:6px;">已封鎖：無</div>
+  </div>
+
+  <!-- 任命管理員區塊 (僅作者 A01 可見，上限 5 位) -->
+  <div id="author-only-box" style="display:none;border-top:1px solid #475569;padding-top:10px;">
+    <div style="font-size:13px;margin-bottom:4px;">任命 / 卸任管理員 (上限 5 位)：</div>
+    <div style="display:flex;gap:6px;">
+      <input id="admin-input" placeholder="如 C05" style="flex:1;padding:6px;border-radius:4px;border:none;text-transform:uppercase;">
+      <button onclick="sendToggleAdmin()" style="background:#10b981;color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;">任命/卸任</button>
+    </div>
+    <div id="admin-list" style="font-size:12px;color:#6ee7b7;margin-top:6px;">現任管理員 (0/5)：無</div>
+  </div>
+
+  <div id="panel-feedback" style="font-size:12px;color:#fde047;margin-top:8px;"></div>
+</div>
+
+<script>
+const socket = io();
+let myAccount = null;
+
+function doRegister() { socket.emit('register'); }
+function doLogin() {
+  socket.emit('login', {
+    id: document.getElementById('login-id').value,
+    pass: document.getElementById('login-pass').value
+  });
+}
+
+socket.on('authRes', (res) => {
+  const msg = document.getElementById('auth-msg');
+  if (!res.ok) { msg.style.color = '#f87171'; msg.innerText = res.msg; return; }
+  if (res.isNew) {
+    msg.style.color = '#4ade80';
+    msg.innerHTML = `註冊成功！請記下您的資料：<br><b>編號：${res.id} ｜ 密碼：${res.pass}</b>`;
+    document.getElementById('login-id').value = res.id;
+    document.getElementById('login-pass').value = res.pass;
+    return;
+  }
+  // 登入成功，進入原本的遊戲大廳
+  myAccount = res;
+  document.getElementById('auth-screen').style.display = 'none';
+  if (res.role === 'author' || res.role === 'admin') {
+    document.getElementById('admin-toggle').style.display = 'block';
+    document.getElementById('panel-title').innerText = res.role === 'author' ? '👑 作者最高權限面板 (A01)' : `🛡️ 管理員面板 (${res.id})`;
+    if (res.role === 'author') document.getElementById('author-only-box').style.display = 'block';
+    renderPanel(res.panelData);
+  }
+});
+
+socket.on('kicked', (reason) => { alert(reason); location.reload(); });
+socket.on('panelMsg', (m) => document.getElementById('panel-feedback').innerText = m);
+socket.on('panelUpdate', (data) => {
+  renderPanel(data);
+  document.getElementById('panel-feedback').innerText = data.msg;
+});
+
+function toggleAdminPanel() {
+  const p = document.getElementById('admin-panel');
+  p.style.display = p.style.display === 'none' ? 'block' : 'none';
+}
+function sendBan() { socket.emit('banUser', document.getElementById('ban-input').value); }
+function sendToggleAdmin() { socket.emit('toggleAdmin', document.getElementById('admin-input').value); }
+
+function renderPanel(data) {
+  if (!data) return;
+  document.getElementById('banned-list').innerText = '已封鎖：' + (data.banned.length ? data.banned.join(', ') : '無');
+  document.getElementById('admin-list').innerText = `現任管理員 (${data.admins.length}/5)：` + (data.admins.length ? data.admins.join(', ') : '無');
+}
+</script>
