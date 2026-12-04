@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>2D 火柴人戰術槍戰對決 (1v1 / 2v2 / 3v3 / 訓練場)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background: #11151c;
+    color: #f0f4f8;
+    font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  #ui-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(17, 21, 28, 0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+  }
+  h1 { font-size: 36px; margin-bottom: 8px; color: #ffbe0b; letter-spacing: 2px; }
+  .subtitle { color: #8d99ae; margin-bottom: 24px; font-size: 15px; }
+  .menu-grid { display: flex; gap: 14px; margin-bottom: 24px; flex-wrap: wrap; justify-content: center; }
+  button {
+    background: #2b2d42;
+    color: #fff;
+    border: 2px solid #4a4e69;
+    padding: 14px 26px;
+    font-size: 18px;
+    font-weight: bold;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  button:hover { background: #ef233c; border-color: #ffbe0b; transform: translateY(-2px); }
+  #matchmaking-box {
+    display: none;
+    background: #1d222b;
+    border: 1px solid #3a404d;
+    padding: 20px 32px;
+    border-radius: 10px;
+    text-align: center;
+    min-width: 340px;
+    margin-bottom: 20px;
+  }
+  .controls-info {
+    background: rgba(255,255,255,0.06);
+    padding: 14px 24px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.8;
+    color: #cbd5e1;
+    max-width: 680px;
+    text-align: center;
+  }
+  .key {
+    background: #334155;
+    padding: 2px 7px;
+    border-radius: 4px;
+    color: #ffbe0b;
+    font-weight: bold;
+    border-bottom: 2px solid #1e293b;
+  }
+  #hud {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .hud-panel {
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid #334155;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 15px;
+  }
+  #back-btn {
+    pointer-events: auto;
+    padding: 6px 14px;
+    font-size: 14px;
+    margin-left: 12px;
+  }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+</style>
+</head>
+<body>
+
+<div id="hud" style="display:none;">
+  <div class="hud-panel" id="hud-left">HP: 100 | 武器: AK-47 | 彈藥: 30/30</div>
+  <div class="hud-panel" id="hud-center">藍隊 0 : 0 紅隊</div>
+  <div class="hud-panel">
+    <span id="hud-nade">手榴彈(G長按捏雷): 2</span>
+    <button id="back-btn" onclick="returnMenu()">返回大廳</button>
+  </div>
+</div>
+
+<div id="ui-overlay">
+  <h1>STICKMAN TACTICAL OPS</h1>
+  <div class="subtitle">2D 火柴人立體戰場對決 — 拔彈夾換彈 / AWP開鏡 / 捏雷系統 / 蜥蜴碉堡</div>
+  
+  <div class="menu-grid" id="mode-buttons">
+    <button onclick="startMatchmaking('1v1')">線上對決 1v1</button>
+    <button onclick="startMatchmaking('2v2')">線上對決 2v2</button>
+    <button onclick="startMatchmaking('3v3')">線上對決 3v3</button>
+    <button style="border-color:#38bdf8;" onclick="startGame('training')">武器訓練場</button>
+  </div>
+
+  <div id="matchmaking-box">
+    <div id="mm-status" style="font-size:18px; color:#ffbe0b; margin-bottom:10px;">正在搜尋線上對手...</div>
+    <div id="mm-players" style="font-size:14px; color:#94a3b8; line-height:1.7;"></div>
+  </div>
+
+  <div class="controls-info">
+    <span class="key">A</span><span class="key">D</span> 左右移動 ｜ 
+    <span class="key">W</span> / <span class="key">空白鍵</span> 純跳躍(不開火) ｜ 
+    <span class="key">W</span><span class="key">S</span> 攀爬梯子<br>
+    <span class="key">滑鼠左鍵</span> 射擊 ｜ 
+    <span class="key">滑鼠右鍵</span> AWP開鏡瞄準 ｜ 
+    <span class="key">1</span> AK-47 ｜ <span class="key">2</span> FAMAS(三連發) ｜ <span class="key">3</span> AWP狙擊槍<br>
+    <span class="key">R</span> 拔彈夾換彈 ｜ 
+    <span class="key">G</span> 長按控制手榴彈爆炸時間(鬆開投擲)
+  </div>
+</div>
+
+<!-- 1. 一進去顯示的帳號登入/註冊遮罩 -->
+<div id="auth-screen" style="position:fixed;inset:0;background:#0f172a;z-index:999;display:flex;align-items:center;justify-content:center;color:#fff;font-family:sans-serif;">
+  <div style="background:#1e293b;padding:28px;border-radius:10px;border:1px solid #475569;width:320px;text-align:center;">
+    <h2 style="color:#ffbe0b;margin-bottom:16px;">玩家通行證驗證</h2>
+    <input id="login-id" placeholder="輸入編號 (如 A01)" style="width:100%;padding:10px;margin-bottom:10px;border-radius:6px;border:none;text-transform:uppercase;user-select:auto;">
+    <input id="login-pass" type="password" placeholder="輸入密碼 (4位數 / 作者5位數)" style="width:100%;padding:10px;margin-bottom:14px;border-radius:6px;border:none;user-select:auto;">
+    <button onclick="doLogin()" style="width:100%;padding:10px;background:#ef233c;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;margin-bottom:8px;font-size:15px;">登入遊戲</button>
+    <button onclick="doRegister()" style="width:100%;padding:10px;background:#0284c7;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;font-size:15px;">註冊新帳號 (系統發放編號與密碼)</button>
+    <div id="auth-msg" style="margin-top:12px;font-size:13px;color:#38bdf8;line-height:1.5;"></div>
+  </div>
+</div>
+
+<!-- 2. 作者 / 管理員懸浮按鈕與面板 -->
+<button id="admin-toggle" onclick="toggleAdminPanel()" style="display:none;position:fixed;bottom:16px;right:16px;z-index:500;background:#d97706;color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:14px;">🛡️ 管理面板</button>
+
+<div id="admin-panel" style="display:none;position:fixed;bottom:64px;right:16px;z-index:500;background:#1e293b;border:2px solid #ffbe0b;padding:18px;border-radius:10px;width:300px;color:#fff;font-family:sans-serif;">
+  <h3 id="panel-title" style="color:#ffbe0b;margin-bottom:10px;font-size:16px;">管理控制台</h3>
+  
+  <div style="margin-bottom:12px;">
+    <div style="font-size:13px;margin-bottom:4px;">封鎖玩家編號 (禁止該號碼再次登入)：</div>
+    <div style="display:flex;gap:6px;">
+      <input id="ban-input" placeholder="如 B12" style="flex:1;padding:6px;border-radius:4px;border:none;text-transform:uppercase;user-select:auto;">
+      <button onclick="sendBan()" style="background:#ef233c;color:#fff;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;font-size:13px;">BAN</button>
+    </div>
+    <div id="banned-list" style="font-size:12px;color:#fca5a5;margin-top:6px;">已封鎖：無</div>
+  </div>
+
+  <div id="author-only-box" style="display:none;border-top:1px solid #475569;padding-top:10px;">
+    <div style="font-size:13px;margin-bottom:4px;">任命 / 卸任管理員 (上限 5 位)：</div>
+    <div style="display:flex;gap:6px;">
+      <input id="admin-input" placeholder="如 C05" style="flex:1;padding:6px;border-radius:4px;border:none;text-transform:uppercase;user-select:auto;">
+      <button onclick="sendToggleAdmin()" style="background:#10b981;color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;font-size:13px;">任命/卸任</button>
+    </div>
+    <div id="admin-list" style="font-size:12px;color:#6ee7b7;margin-top:6px;">現任管理員 (0/5)：無</div>
+  </div>
+
+  <div id="panel-feedback" style="font-size:12px;color:#fde047;margin-top:8px;"></div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+let myAccount = null;
+
+function doRegister() { socket.emit('register'); }
+function doLogin() {
+  socket.emit('login', {
+    id: document.getElementById('login-id').value,
+    pass: document.getElementById('login-pass').value
+  });
+}
+
+socket.on('authRes', (res) => {
+  const msg = document.getElementById('auth-msg');
+  if (!res.ok) { msg.style.color = '#f87171'; msg.innerText = res.msg; return; }
+  if (res.isNew) {
+    msg.style.color = '#4ade80';
+    msg.innerHTML = `註冊成功！請記下您的資料：<br><b>編號：${res.id} ｜ 密碼：${res.pass}</b>`;
+    document.getElementById('login-id').value = res.id;
+    document.getElementById('login-pass').value = res.pass;
+    return;
+  }
+  myAccount = res;
+  document.getElementById('auth-screen').style.display = 'none';
+  if (res.role === 'author' || res.role === 'admin') {
+    document.getElementById('admin-toggle').style.display = 'block';
+    document.getElementById('panel-title').innerText = res.role === 'author' ? '👑 作者最高權限面板 (A01)' : `🛡️ 管理員面板 (${res.id})`;
+    if (res.role === 'author') document.getElementById('author-only-box').style.display = 'block';
+    renderPanel(res.panelData);
+  }
+});
+
+socket.on('kicked', (reason) => { alert(reason); location.reload(); });
+socket.on('panelMsg', (m) => document.getElementById('panel-feedback').innerText = m);
+socket.on('panelUpdate', (data) => {
+  renderPanel(data);
+  document.getElementById('panel-feedback').innerText = data.msg;
+});
+
+function toggleAdminPanel() {
+  const p = document.getElementById('admin-panel');
+  p.style.display = p.style.display === 'none' ? 'block' : 'none';
+}
+function sendBan() { socket.emit('banUser', document.getElementById('ban-input').value); }
+function sendToggleAdmin() { socket.emit('toggleAdmin', document.getElementById('admin-input').value); }
+
+function renderPanel(data) {
+  if (!data) return;
+  document.getElementById('banned-list').innerText = '已封鎖：' + (data.banned.length ? data.banned.join(', ') : '無');
+  document.getElementById('admin-list').innerText = `現任管理員 (${data.admins.length}/5)：` + (data.admins.length ? data.admins.join(', ') : '無');
+}
+
+// === 遊戲核心引擎 ===
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.addEventListener('resize', () => {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+});
+
+const MAP_W = 3200, MAP_H = 1400;
+const GRAVITY = 0.55;
+
+const WEAPONS = {
+  ak47:  { name: 'AK-47',  mag: 30, rpm: 110, dmg: 22, speed: 24, spread: 0.04, burst: 1, reloadTime: 90, color: '#d97706' },
+  famas: { name: 'FAMAS (三連發)', mag: 25, rpm: 380, dmg: 18, speed: 26, spread: 0.025, burst: 3, reloadTime: 85, color: '#64748b' },
+awp:   { name: 'AWP 狙擊槍', mag: 5, rpm: 1100, dmg: 105, speed: 42, spread: 0.002, burst: 1, reloadTime: 115, color: '#15803d', scope: true }
+};
+const platforms = [
+{ x: 0, y: 1100, w: 1100, h: 300, type: 'ground' },
+{ x: 1300, y: 1100, w: 600, h: 300, type: 'ground' },
+{ x: 2100, y: 1100, w: 1100, h: 300, type: 'ground' },
+{ x: 950, y: 1340, w: 1300, h: 60, type: 'ground' },
+{ x: 120, y: 860, w: 340, h: 20, type: 'oneway' },
+{ x: 120, y: 620, w: 340, h: 20, type: 'oneway' },
+{ x: 120, y: 380, w: 340, h: 24, type: 'oneway' },
+{ x: 100, y: 380, w: 20, h: 720, type: 'wall' },
+{ x: 2740, y: 860, w: 340, h: 20, type: 'oneway' },
+{ x: 2740, y: 620, w: 340, h: 20, type: 'oneway' },
+{ x: 2740, y: 380, w: 340, h: 24, type: 'oneway' },
+{ x: 3080, y: 380, w: 20, h: 720, type: 'wall' },
+{ x: 1320, y: 920, w: 560, h: 22, type: 'oneway' },
+{ x: 1320, y: 920, w: 24, h: 75, type: 'wall' },
+{ x: 1856, y: 920, w: 24, h: 75, type: 'wall' },
+{ x: 1460, y: 1035, w: 280, h: 65, type: 'wall' },
+{ x: 680, y: 960, w: 24, h: 140, type: 'wall' },
+{ x: 2496, y: 960, w: 24, h: 140, type: 'wall' },
+{ x: 820, y: 780, w: 240, h: 18, type: 'oneway' },
+{ x: 2140, y: 780, w: 240, h: 18, type: 'oneway' },
+{ x: 1480, y: 680, w: 240, h: 18, type: 'oneway' }
+];
+const ladders = [
+{ x: 390, y: 380, w: 44, h: 720 },
+{ x: 2766, y: 380, w: 44, h: 720 },
+{ x: 1160, y: 1100, w: 44, h: 240 },
+{ x: 1996, y: 1100, w: 44, h: 240 },
+{ x: 1578, y: 680, w: 44, h: 240 }
+];
+const jumpPads = [
+{ x: 560, y: 1082, w: 64, h: 18, vy: -21 },
+{ x: 2576, y: 1082, w: 64, h: 18, vy: -21 }
+];
+const ziplines = [
+{ x1: 460, y1: 370, x2: 1480, y2: 670 },
+{ x1: 2740, y1: 370, x2: 1720, y2: 670 }
+];
+let gameMode = 'menu';
+let players = [], bullets = [], grenades = [], droppedMags = [], particles = [], targets = [];
+let scores = { blue: 0, red: 0 };
+let keys = {}, mouse = { x: W/2, y: H/2, worldX: 0, worldY: 0, down: false, right: false };
+let cam = { x: 0, y: 0, zoom: 1 };
+let mmTimer = null;
+window.addEventListener('keydown', e => {
+if (document.activeElement.tagName === 'INPUT') return;
+if (e.code === 'Space') e.preventDefault();
+keys[e.code] = true;
+const me = players[0];
+if (!me || me.dead || gameMode === 'menu') return;
+if (e.code === 'Digit1') switchWeapon(me, 'ak47');
+if (e.code === 'Digit2') switchWeapon(me, 'famas');
+if (e.code === 'Digit3') switchWeapon(me, 'awp');
+if (e.code === 'KeyR') startReload(me);
+if (e.code === 'KeyG' && !me.cookingNade && me.nades > 0) {
+me.cookingNade = true;
+me.nadeTimer = 180;
+}
+});
+window.addEventListener('keyup', e => {
+keys[e.code] = false;
+const me = players[0];
+if (!me || me.dead) return;
+if (e.code === 'KeyG' && me.cookingNade) {
+throwGrenade(me);
+}
+});
+canvas.addEventListener('mousemove', e => {
+mouse.x = e.clientX;
+mouse.y = e.clientY;
+});
+canvas.addEventListener('mousedown', e => {
+if (e.button === 0) mouse.down = true;
+if (e.button === 2) mouse.right = true;
+});
+canvas.addEventListener('mouseup', e => {
+if (e.button === 0) mouse.down = false;
+if (e.button === 2) mouse.right = false;
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+function startMatchmaking(mode) {
+document.getElementById('mode-buttons').style.display = 'none';
+document.getElementById('matchmaking-box').style.display = 'block';
+document.getElementById('mm-status').innerText = 正在搜尋 ${mode} 線上對手...;
+const myName = myAccount ? myAccount.id : '1P';
+document.getElementById('mm-players').innerHTML = 已加入佇列：<b>${myName}</b> (等待玩家配對中...);
+socket.emit('joinQueue', { mode });
+clearTimeout(mmTimer);
+mmTimer = setTimeout(() => {
+document.getElementById('mm-status').innerText = '配對成功！正在載入戰場...';
+setTimeout(() => startGame(mode), 700);
+}, 1600);
+}
+socket.on('queueStatus', ({ current, needed }) => {
+document.getElementById('mm-status').innerText = 線上配對中 (${current}/${needed})...;
+});
+socket.on('matchStart', (room) => {
+clearTimeout(mmTimer);
+startGame(room.mode);
+});
+function returnMenu() {
+clearTimeout(mmTimer);
+gameMode = 'menu';
+document.getElementById('hud').style.display = 'none';
+document.getElementById('ui-overlay').style.display = 'flex';
+document.getElementById('mode-buttons').style.display = 'flex';
+document.getElementById('matchmaking-box').style.display = 'none';
+}
+function createFighter(id, name, team, isPlayer, x, y) {
+return {
+id, name, team, isPlayer,
+x, y, spawnX: x, spawnY: y,
+vx: 0, vy: 0, w: 24, h: 64,
+hp: 100, maxHp: 100, dead: false, respawnTimer: 0,
+onGround: false, onLadder: false, onZipline: null,
+facing: team === 'blue' ? 1 : -1,
+aimAngle: team === 'blue' ? 0 : Math.PI,
+weaponKey: 'ak47',
+ammo: { ak47: 30, famas: 25, awp: 5 },
+reloading: false, reloadProgress: 0,
+fireCooldown: 0, burstLeft: 0, burstDelay: 0,
+nades: 2, cookingNade: false, nadeTimer: 0,
+walkFrame: 0, aiTimer: 0
+};
+}
+function startGame(mode) {
+gameMode = mode;
+document.getElementById('ui-overlay').style.display = 'none';
+document.getElementById('hud').style.display = 'flex';
+players = []; bullets = []; grenades = []; droppedMags = []; particles = []; targets = [];
+scores = { blue: 0, red: 0 };
+const myLabel = myAccount ? ${myAccount.id} (你) : '你 (1P)';
+players.push(createFighter(0, myLabel, 'blue', true, 240, 300));
+if (mode === 'training') {
+players[0].nades = 99;
+targets = [
+{ x: 650, y: 1030, baseX: 650, range: 0, hp: 100, maxHp: 100, label: '固定標靶 (近)' },
+{ x: 1150, y: 1030, baseX: 1150, range: 140, hp: 100, maxHp: 100, label: '移動標靶 (中)' },
+{ x: 1600, y: 850, baseX: 1600, range: 180, hp: 100, maxHp: 100, label: '蜥蜴碉堡狙擊靶 (遠)' },
+{ x: 2850, y: 310, baseX: 2850, range: 60, hp: 100, maxHp: 100, label: '對面高塔超遠靶' }
+];
+} else {
+const perTeam = mode === '1v1' ? 1 : mode === '2v2' ? 2 : 3;
+const aiNames = ['ShadowFox', 'TW_Sniper', 'AK_Master', 'NoScope99', 'GhostRider'];
+let idx = 1;
+for (let i = 1; i < perTeam; i++) {
+players.push(createFighter(idx++, aiNames[idx % aiNames.length], 'blue', false, 180 + i * 70, 300));
+}
+for (let i = 0; i < perTeam; i++) {
+const f = createFighter(idx++, aiNames[idx % aiNames.length], 'red', false, 2800 + i * 70, 300);
+f.weaponKey = i === 0 ? 'awp' : (i === 1 ? 'famas' : 'ak47');
+players.push(f);
+}
+}
+}
+function switchWeapon(p, key) {
+if (p.weaponKey === key) return;
+p.weaponKey = key;
+p.reloading = false;
+p.reloadProgress = 0;
+p.burstLeft = 0;
+}
+function startReload(p) {
+const w = WEAPONS[p.weaponKey];
+if (p.reloading || p.ammo[p.weaponKey] >= w.mag) return;
+p.reloading = true;
+p.reloadProgress = 0;
+p.burstLeft = 0;
+droppedMags.push({
+x: p.x + p.facing * 12,
+y: p.y + 28,
+vx: p.facing * 2 + (Math.random() - 0.5) * 2,
+vy: -2.5,
+angle: 0,
+vAngle: (Math.random() - 0.5) * 0.25,
+life: 180,
+color: w.color
+});
+}
+function fireBullet(p) {
+const w = WEAPONS[p.weaponKey];
+if (p.reloading || p.ammo[p.weaponKey] <= 0) {
+startReload(p);
+return;
+}
+p.ammo[p.weaponKey]--;
+const spread = (Math.random() - 0.5) * w.spread;
+const ang = p.aimAngle + spread;
+const muzzleX = p.x + Math.cos(ang) * 34;
+const muzzleY = p.y + 22 + Math.sin(ang) * 34;
+bullets.push({
+x: muzzleX, y: muzzleY,
+vx: Math.cos(ang) * w.speed,
+vy: Math.sin(ang) * w.speed,
+dmg: w.dmg, team: p.team, owner: p,
+life: 110, isAwp: p.weaponKey === 'awp'
+});
+for (let i = 0; i < 4; i++) {
+particles.push({
+x: muzzleX, y: muzzleY,
+vx: Math.cos(ang + (Math.random()-0.5)*0.6) * (4 + Math.random()*5),
+vy: Math.sin(ang + (Math.random()-0.5)*0.6) * (4 + Math.random()*5),
+life: 10, color: '#fbbf24', size: 3
+});
+}
+if (p.ammo[p.weaponKey] <= 0) startReload(p);
+}
+function throwGrenade(p) {
+p.cookingNade = false;
+if (p.nades <= 0) return;
+if (gameMode !== 'training') p.nades--;
+const power = 16;
+grenades.push({
+x: p.x, y: p.y + 18,
+vx: Math.cos(p.aimAngle) * power + p.vx * 0.3,
+vy: Math.sin(p.aimAngle) * power - 3,
+timer: Math.max(10, p.nadeTimer),
+owner: p
+});
+}
+function explodeGrenade(x, y, owner) {
+for (let i = 0; i < 36; i++) {
+const a = Math.random() * Math.PI * 2;
+const sp = 2 + Math.random() * 11;
+particles.push({
+x, y,
+vx: Math.cos(a) * sp,
+vy: Math.sin(a) * sp - 2,
+life: 26 + Math.random() * 16,
+color: i % 2 === 0 ? '#ef4444' : '#f59e0b',
+size: 4 + Math.random() * 5
+});
+}
+const R = 175;
+players.forEach(p => {
+if (p.dead) return;
+const dist = Math.hypot(p.x - x, (p.y + 30) - y);
+if (dist < R) {
+const dmg = Math.round(135 * (1 - dist / R));
+damagePlayer(p, dmg, owner);
+p.vy -= 8 * (1 - dist / R);
+}
+});
+targets.forEach(t => {
+const dist = Math.hypot(t.x - x, t.y - y);
+if (dist < R) t.hp = Math.max(0, t.hp - Math.round(135 * (1 - dist / R)));
+});
+}
+function damagePlayer(p, dmg, attacker) {
+if (p.dead) return;
+p.hp -= dmg;
+for (let i = 0; i < 6; i++) {
+particles.push({
+x: p.x, y: p.y + 24,
+vx: (Math.random() - 0.5) * 7,
+vy: (Math.random() - 0.5) * 7,
+life: 16, color: '#dc2626', size: 3.5
+});
+}
+if (p.hp <= 0) {
+p.hp = 0;
+p.dead = true;
+p.cookingNade = false;
+p.respawnTimer = 180;
+if (attacker && attacker.team !== p.team) {
+scores[attacker.team]++;
+} else {
+scores[p.team === 'blue' ? 'red' : 'blue']++;
+}
+}
+}
+function updatePlayer(p) {
+if (p.dead) {
+p.respawnTimer--;
+if (p.respawnTimer <= 0) {
+p.dead = false;
+p.hp = p.maxHp;
+p.x = p.spawnX;
+p.y = p.spawnY;
+p.vx = 0; p.vy = 0;
+p.ammo = { ak47: 30, famas: 25, awp: 5 };
+p.reloading = false;
+p.nades = gameMode === 'training' ? 99 : 2;
+}
+return;
+}
+let moveL = false, moveR = false, jump = false, climbU = false, climbD = false, shoot = false;
+if (p.isPlayer) {
+moveL = keys['KeyA'] || keys['ArrowLeft'];
+moveR = keys['KeyD'] || keys['ArrowRight'];
+jump = keys['KeyW'] || keys['Space'] || keys['ArrowUp'];
+climbU = keys['KeyW'] || keys['ArrowUp'];
+climbD = keys['KeyS'] || keys['ArrowDown'];
+shoot = mouse.down;
+p.aimAngle = Math.atan2(mouse.worldY - (p.y + 22), mouse.worldX - p.x);
+p.facing = Math.cos(p.aimAngle) >= 0 ? 1 : -1;
+} else {
+// AI 邏輯
+p.aiTimer++;
+let target = null, minD = 9999;
+players.forEach(o => {
+if (!o.dead && o.team !== p.team) {
+const d = Math.hypot(o.x - p.x, o.y - p.y);
+if (d < minD) { minD = d; target = o; }
+}
+});
+if (target) {
+const dx = target.x - p.x, dy = target.y - p.y;
+p.aimAngle = Math.atan2(dy, dx);
+p.facing = dx >= 0 ? 1 : -1;
+if (Math.abs(dx) > 360) {
+if (dx > 0) moveR = true; else moveL = true;
+} else if (Math.abs(dx) < 180) {
+if (dx > 0) moveL = true; else moveR = true;
+}
+if (p.aiTimer % 95 === 0 || (dy < -90 && p.onGround)) jump = true;
+if (minD < 1350 && !p.reloading) shoot = true;
+}
+}
+// 梯子判定
+p.onLadder = false;
+for (const lad of ladders) {
+if (p.x > lad.x - 10 && p.x < lad.x + lad.w + 10 && p.y + p.h > lad.y && p.y < lad.y + lad.h) {
+if (climbU || climbD) p.onLadder = true;
+}
+}
+// 水平移動
+const speed = 5.4;
+if (moveL) { p.vx = -speed; p.walkFrame += 0.25; }
+else if (moveR) { p.vx = speed; p.walkFrame += 0.25; }
+else { p.vx *= 0.72; }
+// 垂直移動 / 重力
+if (p.onLadder) {
+p.vy = 0;
+if (climbU) p.vy = -4.5;
+if (climbD) p.vy = 4.5;
+} else {
+if (jump && p.onGround) {
+p.vy = -13.2;
+p.onGround = false;
+}
+p.vy += GRAVITY;
+}
+// 滑索判定
+if (!p.onZipline && jump) {
+for (const z of ziplines) {
+const d1 = Math.hypot(p.x - z.x1, p.y - z.y1);
+const d2 = Math.hypot(p.x - z.x2, p.y - z.y2);
+if (d1 < 50) p.onZipline = { z, dir: 1, t: 0 };
+else if (d2 < 50) p.onZipline = { z, dir: -1, t: 1 };
+}
+}
+if (p.onZipline) {
+const { z, dir } = p.onZipline;
+p.onZipline.t += dir * 0.015;
+if (p.onZipline.t >= 1 || p.onZipline.t <= 0 || climbD) {
+p.onZipline = null;
+} else {
+p.x = z.x1 + (z.x2 - z.x1) * p.onZipline.t;
+p.y = z.y1 + (z.y2 - z.y1) * p.onZipline.t;
+p.vy = 0;
+}
+} else {
+// 水平碰撞
+p.x += p.vx;
+p.x = Math.max(20, Math.min(MAP_W - 20, p.x));
+for (const plat of platforms) {
+if (plat.type === 'oneway') continue;
+if (p.x + 12 > plat.x && p.x - 12 < plat.x + plat.w && p.y + p.h > plat.y + 4 && p.y < plat.y + plat.h - 4) {
+if (p.vx > 0) p.x = plat.x - 12;
+else if (p.vx < 0) p.x = plat.x + plat.w + 12;
+}
+}
+// 垂直碰撞
+const prevY = p.y;
+p.y += p.vy;
+p.onGround = false;
+for (const plat of platforms) {
+if (p.x + 10 > plat.x && p.x - 10 < plat.x + plat.w) {
+if (plat.type === 'oneway') {
+if (p.vy >= 0 && prevY + p.h <= plat.y + 10 && p.y + p.h >= plat.y && !climbD) {
+p.y = plat.y - p.h;
+p.vy = 0;
+p.onGround = true;
+}
+} else {
+if (p.vy >= 0 && prevY + p.h <= plat.y + 12 && p.y + p.h >= plat.y) {
+p.y = plat.y - p.h;
+p.vy = 0;
+p.onGround = true;
+} else if (p.vy < 0 && prevY >= plat.y + plat.h - 12 && p.y <= plat.y + plat.h) {
+p.y = plat.y + plat.h;
+p.vy = 0;
+}
+}
+}
+}
+}
+// 彈跳墊
+for (const jp of jumpPads) {
+if (p.x + 12 > jp.x && p.x - 12 < jp.x + jp.w && p.y + p.h >= jp.y && p.y + p.h <= jp.y + jp.h + 12) {
+p.vy = jp.vy;
+p.onGround = false;
+}
+}
+// 換彈進度
+const w = WEAPONS[p.weaponKey];
+if (p.reloading) {
+p.reloadProgress++;
+if (p.reloadProgress >= w.reloadTime) {
+p.ammo[p.weaponKey] = w.mag;
+p.reloading = false;
+p.reloadProgress = 0;
+}
+}
+// 開火與三連發控制
+if (p.fireCooldown > 0) p.fireCooldown -= 16.6;
+if (p.burstLeft > 0) {
+p.burstDelay--;
+if (p.burstDelay <= 0) {
+fireBullet(p);
+p.burstLeft--;
+p.burstDelay = 4;
+}
+} else if (shoot && p.fireCooldown <= 0 && !p.reloading) {
+fireBullet(p);
+p.fireCooldown = w.rpm;
+if (w.burst > 1) {
+p.burstLeft = w.burst - 1;
+p.burstDelay = 4;
+}
+}
+// 手榴彈捏雷倒數
+if (p.cookingNade) {
+p.nadeTimer--;
+if (p.nadeTimer <= 0) {
+p.cookingNade = false;
+if (gameMode !== 'training') p.nades--;
+explodeGrenade(p.x, p.y + 20, p);
+}
+}
+}
+function updateWorld() {
+if (gameMode === 'menu') return;
+players.forEach(updatePlayer);
+// 更新標靶
+const tNow = Date.now() * 0.002;
+targets.forEach(t => {
+if (t.range > 0) t.x = t.baseX + Math.sin(tNow) * t.range;
+if (t.hp <= 0) {
+t.respawn = (t.respawn || 0) + 1;
+if (t.respawn > 120) { t.hp = t.maxHp; t.respawn = 0; }
+}
+});
+// 更新子彈
+for (let i = bullets.length - 1; i >= 0; i--) {
+const b = bullets[i];
+b.x += b.vx;
+b.y += b.vy;
+b.life--;
+let hit = false;
+for (const plat of platforms) {
+if (plat.type === 'oneway') continue;
+if (b.x > plat.x && b.x < plat.x + plat.w && b.y > plat.y && b.y < plat.y + plat.h) {
+hit = true; break;
+}
+}
+if (!hit) {
+for (const p of players) {
+if (p.dead || p.team === b.team) continue;
+if (b.x > p.x - 14 && b.x < p.x + 14 && b.y > p.y && b.y < p.y + p.h) {
+damagePlayer(p, b.dmg, b.owner);
+hit = true; break;
+}
+}
+}
+if (!hit) {
+for (const t of targets) {
+if (t.hp <= 0) continue;
+if (Math.hypot(b.x - t.x, b.y - t.y) < 28) {
+t.hp = Math.max(0, t.hp - b.dmg);
+hit = true; break;
+}
+}
+}
+if (hit || b.life <= 0) bullets.splice(i, 1);
+}
+// 更新手榴彈
+for (let i = grenades.length - 1; i >= 0; i--) {
+const g = grenades[i];
+g.vy += GRAVITY * 0.85;
+g.x += g.vx;
+g.y += g.vy;
+g.timer--;
+for (const plat of platforms) {
+if (g.x > plat.x && g.x < plat.x + plat.w && g.y > plat.y && g.y < plat.y + plat.h) {
+if (g.y - g.vy <= plat.y) {
+g.y = plat.y;
+g.vy = -g.vy * 0.45;
+g.vx *= 0.75;
+} else if (plat.type !== 'oneway') {
+g.vx = -g.vx * 0.5;
+}
+}
+}
+if (g.timer <= 0) {
+explodeGrenade(g.x, g.y, g.owner);
+grenades.splice(i, 1);
+}
+}
+// 掉落彈夾
+for (let i = droppedMags.length - 1; i >= 0; i--) {
+const m = droppedMags[i];
+m.vy += GRAVITY * 0.7;
+m.x += m.vx;
+m.y += m.vy;
+m.angle += m.vAngle;
+m.life--;
+for (const plat of platforms) {
+if (m.x > plat.x && m.x < plat.x + plat.w && m.y >= plat.y && m.y - m.vy <= plat.y + 8) {
+m.y = plat.y;
+m.vy = 0; m.vx *= 0.5; m.vAngle = 0;
+}
+}
+if (m.life <= 0) droppedMags.splice(i, 1);
+}
+// 粒子
+for (let i = particles.length - 1; i >= 0; i--) {
+const pt = particles[i];
+pt.x += pt.vx; pt.y += pt.vy; pt.life--;
+if (pt.life <= 0) particles.splice(i, 1);
+}
+// 攝影機與 AWP 開鏡
+const me = players[0];
+if (me) {
+const isScoped = me.weaponKey === 'awp' && mouse.right && !me.dead;
+const targetZoom = isScoped ? 0.68 : 1.0;
+cam.zoom += (targetZoom - cam.zoom) * 0.12;
+const lookAheadX = isScoped ? (mouse.x - W / 2) * 0.85 : (mouse.x - W / 2) * 0.22;
+const lookAheadY = isScoped ? (mouse.y - H / 2) * 0.85 : (mouse.y - H / 2) * 0.18;
+const targetCamX = me.x + lookAheadX - (W / 2) / cam.zoom;
+const targetCamY = (me.y + 20) + lookAheadY - (H / 2) / cam.zoom;
+cam.x += (targetCamX - cam.x) * 0.14;
+cam.y += (targetCamY - cam.y) * 0.14;
+mouse.worldX = mouse.x / cam.zoom + cam.x;
+mouse.worldY = mouse.y / cam.zoom + cam.y;
+const w = WEAPONS[me.weaponKey];
+const ammoTxt = me.reloading ? '換彈中...' : ${me.ammo[me.weaponKey]}/${w.mag};
+document.getElementById('hud-left').innerText = HP: ${me.hp} | 武器: ${w.name} | 彈藥: ${ammoTxt};
+document.getElementById('hud-center').innerText = gameMode === 'training' ? '武器訓練場 (自由測試)' : 藍隊 ${scores.blue} : ${scores.red} 紅隊;
+document.getElementById('hud-nade').innerText = 手榴彈(G長按捏雷): ${me.nades};
+}
+}
+function drawStickman(p) {
+if (p.dead) return;
+const col = p.team === 'blue' ? '#38bdf8' : '#f87171';
+ctx.save();
+ctx.translate(p.x, p.y);
+// 名字與血條
+ctx.fillStyle = '#fff';
+ctx.font = 'bold 12px sans-serif';
+ctx.textAlign = 'center';
+ctx.fillText(p.name, 0, -18);
+ctx.fillStyle = '#1e293b';
+ctx.fillRect(-20, -13, 40, 5);
+ctx.fillStyle = col;
+ctx.fillRect(-20, -13, 40 * (p.hp / p.maxHp), 5);
+if (p.reloading) {
+const w = WEAPONS[p.weaponKey];
+ctx.fillStyle = '#ffbe0b';
+ctx.fillRect(-20, -28, 40 * (p.reloadProgress / w.reloadTime), 3);
+}
+if (p.cookingNade) {
+ctx.fillStyle = '#ef4444';
+ctx.font = 'bold 12px sans-serif';
+ctx.fillText(💣 ${(p.nadeTimer / 60).toFixed(1)}s, 0, -32);
+}
+// 火柴人身體線條
+ctx.strokeStyle = col;
+ctx.lineWidth = 3.5;
+ctx.lineCap = 'round';
+// 頭
+ctx.beginPath();
+ctx.arc(0, 8, 8, 0, Math.PI * 2);
+ctx.stroke();
+// 軀幹
+ctx.beginPath();
+ctx.moveTo(0, 16);
+ctx.lineTo(0, 42);
+ctx.stroke();
+// 雙腿動畫
+const swing = Math.abs(p.vx) > 0.4 ? Math.sin(p.walkFrame) * 12 : 0;
+ctx.beginPath();
+ctx.moveTo(0, 42);
+ctx.lineTo(-8 + swing, 64);
+ctx.moveTo(0, 42);
+ctx.lineTo(8 - swing, 64);
+ctx.stroke();
+// 持槍手臂與槍械
+ctx.save();
+ctx.translate(0, 22);
+ctx.rotate(p.aimAngle);
+ctx.strokeStyle = col;
+ctx.beginPath();
+ctx.moveTo(0, 0);
+ctx.lineTo(20, 0);
+ctx.stroke();
+const w = WEAPONS[p.weaponKey];
+ctx.fillStyle = w.color;
+ctx.fillRect(10, -3, p.weaponKey === 'awp' ? 32 : 24, 5);
+ctx.restore();
+ctx.restore();
+}
+function drawWorld() {
+ctx.fillStyle = '#0f172a';
+ctx.fillRect(0, 0, W, H);
+if (gameMode === 'menu') return;
+ctx.save();
+ctx.scale(cam.zoom, cam.zoom);
+ctx.translate(-cam.x, -cam.y);
+// 背景網格
+ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+ctx.lineWidth = 1;
+for (let gx = 0; gx <= MAP_W; gx += 100) {
+ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, MAP_H); ctx.stroke();
+}
+for (let gy = 0; gy <= MAP_H; gy += 100) {
+ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(MAP_W, gy); ctx.stroke();
+}
+// 滑索
+ctx.strokeStyle = '#94a3b8';
+ctx.lineWidth = 3;
+ziplines.forEach(z => {
+ctx.beginPath(); ctx.moveTo(z.x1, z.y1); ctx.lineTo(z.x2, z.y2); ctx.stroke();
+});
+// 梯子
+ladders.forEach(l => {
+ctx.strokeStyle = '#d97706';
+ctx.lineWidth = 3;
+ctx.strokeRect(l.x, l.y, l.w, l.h);
+for (let ry = l.y + 18; ry < l.y + l.h; ry += 22) {
+ctx.beginPath(); ctx.moveTo(l.x, ry); ctx.lineTo(l.x + l.w, ry); ctx.stroke();
+}
+});
+// 地形與建築
+platforms.forEach(p => {
+ctx.fillStyle = p.type === 'ground' ? '#1e293b' : (p.type === 'wall' ? '#334155' : '#475569');
+ctx.fillRect(p.x, p.y, p.w, p.h);
+ctx.strokeStyle = '#64748b';
+ctx.lineWidth = 1.5;
+ctx.strokeRect(p.x, p.y, p.w, p.h);
+});
+// 蜥蜴碉堡標示
+ctx.fillStyle = 'rgba(255, 190, 11, 0.25)';
+ctx.font = 'bold 15px sans-serif';
+ctx.textAlign = 'center';
+ctx.fillText('🦎 蜥蜴碉堡防禦據點', 1600, 908);
+// 彈跳墊
+jumpPads.forEach(jp => {
+ctx.fillStyle = '#10b981';
+ctx.fillRect(jp.x, jp.y, jp.w, jp.h);
+});
+// 訓練場標靶
+targets.forEach(t => {
+if (t.hp <= 0) return;
+ctx.fillStyle = '#ef4444';
+ctx.beginPath(); ctx.arc(t.x, t.y, 24, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#fff';
+ctx.beginPath(); ctx.arc(t.x, t.y, 14, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#ef4444';
+ctx.beginPath(); ctx.arc(t.x, t.y, 6, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#cbd5e1';
+ctx.font = '12px sans-serif';
+ctx.fillText(${t.label} (${t.hp}), t.x, t.y - 32);
+});
+// 掉落彈夾
+droppedMags.forEach(m => {
+ctx.save();
+ctx.translate(m.x, m.y);
+ctx.rotate(m.angle);
+ctx.fillStyle = m.color;
+ctx.fillRect(-4, -7, 8, 14);
+ctx.restore();
+});
+// 火柴人角色
+players.forEach(drawStickman);
+// 子彈
+bullets.forEach(b => {
+ctx.strokeStyle = b.isAwp ? '#34d399' : '#fbbf24';
+ctx.lineWidth = b.isAwp ? 3.5 : 2;
+ctx.beginPath();
+ctx.moveTo(b.x, b.y);
+ctx.lineTo(b.x - b.vx * 1.4, b.y - b.vy * 1.4);
+ctx.stroke();
+});
+// 手榴彈
+grenades.forEach(g => {
+ctx.fillStyle = '#15803d';
+ctx.beginPath(); ctx.arc(g.x, g.y, 6, 0, Math.PI * 2); ctx.fill();
+});
+// 粒子
+particles.forEach(pt => {
+ctx.fillStyle = pt.color;
+ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
+});
+// AWP 雷射瞄準線
+const me = players[0];
+if (me && !me.dead && me.weaponKey === 'awp' && mouse.right) {
+ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
+ctx.lineWidth = 1.5;
+ctx.beginPath();
+ctx.moveTo(me.x, me.y + 22);
+ctx.lineTo(mouse.worldX, mouse.worldY);
+ctx.stroke();
+}
+ctx.restore();
+}
+function loop() {
+updateWorld();
+drawWorld();
+requestAnimationFrame(loop);
+}
+loop();
+
+
